@@ -1,99 +1,116 @@
 # TACL testbed — Telemetry-driven Adaptive Circuit breaking and Load shedding
 
-Reproducible benchmarking testbed used for the paper *"Adaptive Circuit Breaking and Load Shedding in Reactive
-Microservices Using JVM Runtime Telemetry"*.
+TACL is a research prototype and benchmark testbed. A Java gateway polls runtime telemetry from a downstream service and
+uses it to adjust a concurrency limit, per-route caps and a circuit breaker.
+
+> **Withdrawal notice (2026-12-25).** Two items that were part of release v1.0.1 are withdrawn. Please do not cite them
+> as findings.
+>
+> 1. **The 45-run extension of 27 November 2026** (row-lock replication, offered-rate sweep and two-replica check). A later
+>    review found that some runs already had a backlog before the fault was injected. Every run used only a 5-second warm-up
+>    at 150 req/s, and the policies always ran in the same order. All latency, goodput and "lower p99" figures from these
+>    runs are withdrawn. See `experiments_2026-11-27/WITHDRAWN.md`.
+> 2. **The detection-timing analysis** (`analysis/detection.py`, now removed). It recorded when each signal was first seen
+>    after the fault, without checking whether the signal was already present before the fault. It does not measure how
+>    early a fault is detected.
+>
+> The files remain in the v1.0.1 tag and in its Zenodo archive, which are kept as a historical record.
+
+## Status
+
+This repository holds research software for an unpublished manuscript by Albin Joseph and Ashbin Joseph. The manuscript is
+not included here. It is a retrospective audit of telemetry from twelve earlier single-service TACL runs. It does not use the
+withdrawn runs, and it does not claim that TACL outperforms a matched fixed limit or detects faults earlier.
+
+Some code comments and notes refer to "the paper" or to section and table numbers. These refer to earlier unpublished
+drafts, not to the current manuscript.
+
+## What is in the repository
 
 ```
-acb-testbed/
+tacl-adaptive-circuit-breaking/
 ├── docker-compose.yml          PostgreSQL 16 + catalog-service + gateway + Locust + telemetry logger (CPU-pinned)
-├── run_experiment.sh           end-to-end benchmark loop (native mode; what produced the paper's data)
+├── run_experiment.sh           one benchmark run, native mode
+├── plan_campaign.py, run_campaign.sh           randomised closed-loop campaign (seed 20260907)
+├── plan_campaign_ext.py, run_campaign_ext.sh   library comparators and ablations
+├── full_matrix.sh, hang_matrix.sh, sweep.sh    earlier batch scripts
 ├── services/
-│   ├── catalog-service/        downstream OLTP service: embedded Tomcat 10.1 + HikariCP + PostgreSQL JDBC, /telemetry endpoint
-│   ├── gateway/                reactive edge service: Netty 4.1 + JDK async HttpClient, four pluggable resilience policies
-│   ├── lib/                    runtime jars (see services/build.sh for the list)
+│   ├── catalog-service/        downstream order service: embedded Tomcat 10.1 + HikariCP + PostgreSQL JDBC, /telemetry endpoint
+│   ├── gateway/                Netty 4.1 + JDK asynchronous HttpClient, pluggable resilience policies
+│   ├── lib/                    third-party runtime jars (one is missing, see "Known gaps")
 │   └── build.sh                javac build (JDK 21)
-├── seed/seed_db.py             2,000,000-row synthetic `orders` table (deterministic, heavy-tailed customers/products)
-├── load/locustfile.py          500 concurrent users, mixed OLTP profile, per-request outcome log, scenario shapes
-├── load/warmup.py              15 s JIT/pool warm-up before each measured run
-├── telemetry/poll_telemetry.py 100 ms poller: pg_stat_activity, pg_locks, JVM telemetry, controller state -> CSV
-├── telemetry/inject_fault.py   row-lock contention (SELECT ... FOR UPDATE on hot rows) and GC-storm fault injectors
-├── analysis/analyze.py         per-run metrics, summary tables and figures from the raw CSVs
-└── results/<scenario>/<policy>/rep<k>/   requests.csv, telemetry.csv, markers.csv, locust_*.csv, logs
+├── seed/seed_db.py             synthetic `orders` table with 2,000,000 rows (deterministic, heavy-tailed)
+├── load/                       closed-loop Locust workload, open-loop generator, warm-up, remote-run helper
+├── telemetry/                  100 ms telemetry logger and fault injectors (row lock, GC storm, process hang)
+├── analysis/                   scripts that turn raw run logs into tables and figures
+├── openloop_rerun/             scripts, environment records and notes of a 190-run open-loop campaign (November 2026)
+└── experiments_2026-11-27/     code of the WITHDRAWN 45-run extension, kept as a record
 ```
 
-## Policies (`ACB_POLICY`)
+## Policies (first argument of `run_experiment.sh`)
 
-| name          | description |
-|---------------|-------------|
-| `none`        | no protection (3 s call timeout only) |
-| `static`      | count-based sliding-window circuit breaker with Resilience4j default semantics (window 100, min calls 20, failure rate 50 %, slow-call rate 50 % at 1 s, 10 s open, 10 half-open probes) |
-| `static-aggr` | same breaker, SLO-tight tuning (slow call = 250 ms, 5 s open) |
-| `gradient`    | latency-only adaptive concurrency limit (Netflix Gradient2 style) |
-| `adaptive`    | **TACL**: pressure index from downstream JVM telemetry (GC pause window, Tomcat thread saturation, HikariCP saturation/pending/acquire wait) → AIMD concurrency limit, arrival-share adaptive bulkheads, pressure-modulated breaker threshold, telemetry-gated recovery |
+| Name | Description |
+|---|---|
+| `none` | no protection (3 s call timeout only) |
+| `static` | count-based sliding-window circuit breaker (window 100, minimum 20 calls, failure rate 50 %, slow-call rate 50 % at 1 s, 10 s open, 10 half-open probes) |
+| `static-aggr` | same breaker with a 250 ms slow-call threshold and 5 s open time |
+| `gradient` | latency-only adaptive concurrency limit written for this testbed, in the style of Netflix Gradient2 |
+| `resilience4j` | circuit breaker from the Resilience4j 2.2.0 library with the same settings as `static` |
+| `concurrency-limits` | `Gradient2Limit` from the Netflix concurrency-limits 0.5.4 library |
+| `adaptive` | **TACL**: a pressure index from downstream telemetry drives an AIMD concurrency limit, route caps sized by arrival share, and the breaker threshold and recovery |
 
-## Scenarios (`ACB_SCENARIO`)
+The pressure index is the maximum of five terms: worker-thread use, 0.9 × connection-pool use, connection waiters,
+connection acquisition delay and recent garbage-collection pause time. The gateway smooths it with an exponentially
+weighted moving average. A high value can therefore mean only that the connection pool is busy.
 
-`spike` (flash crowd: 500 users switch to 0.1–0.3 s think time for 20 s ≈ 2.5× capacity), `lock` (a batch transaction holds
-row locks on the hot id range for 45 s), `gc` (allocation storm in the downstream JVM for 45 s), `steady`.
+## Scenarios (second argument)
+
+`spike` (500 users switch to a 0.1–0.3 s think time for 20 s), `lock` (a transaction holds row locks on the hot id range for
+45 s), `gc` (allocation storm in the downstream JVM for 45 s), `hang` (the downstream JVM is stopped for 20 s) and `steady`
+(no fault). Set `TOPOLOGY=split` to send reads to one service and writes to a second one that shares the database.
 
 ## Running
 
-Native (what the paper used; needs JDK 21, PostgreSQL 16, Python 3.11 with locust/psycopg2/pandas/matplotlib):
+The native mode needs Linux (`taskset`), JDK 21, PostgreSQL 16, and Python 3.11 with locust, psycopg2, pandas and
+matplotlib. The open-loop generator also needs httpx.
 
 ```
 services/build.sh
 python3 seed/seed_db.py
-for rep in 0 1 2; do for s in spike lock gc; do for p in none static static-aggr gradient adaptive; do
-  ./run_experiment.sh $p $s $rep; done; done; done
+./run_experiment.sh adaptive lock 1      # one run: policy, scenario, repetition
+./plan_campaign.py && ./run_campaign.sh  # randomised closed-loop campaign
+python3 analysis/validate_runs.py        # flags broken runs and checks for drift
 python3 analysis/analyze.py
+python3 analysis/extended.py
 ```
 
-Docker: see the header of `docker-compose.yml`.
+For Docker, see the header of `docker-compose.yml`. The scripts write results to `results/`, which is not tracked by git.
+The scripts restore the database before every run (extra rows deleted, then `VACUUM ANALYZE`).
 
-## Revision (this version)
+## Known gaps
 
-New experiments
-* **Second topology** (`TOPOLOGY=split`): the gateway fans reads to service A and writes to service B,
-  both over one PostgreSQL instance, B with half the connection pool. The controller folds the two
-  per-tier pressure indices with a maximum. Results under `results/{gc,lock}-split/`.
-* **Parameter sensitivity**: one factor at a time over P_high, P_low, additive increase, β and the
-  dead-band pair, on the lock scenario. Results under `results/lock__<tag>/`.
-
-Experimental controls added in this revision
-* The database is restored (`DELETE` of inserted rows, then `VACUUM ANALYZE`) before every run. Without
-  this the table grew across a campaign and the downstream tier's saturation throughput drifted; both
-  the row-count growth and the heap bloat that survived the row-count fix are documented in the paper.
-* The campaign is executed in a randomised order fixed by seed 20260907 (`plan_campaign.py`,
-  `run_campaign.sh`), so that residual drift cannot be confounded with policy or scenario.
-* `analysis/validate_runs.py` runs the drift test (pre-fault goodput of the unprotected policy
-  regressed on run start time) and flags artefact runs.
-* Two earlier campaigns are kept for reference: `results_drifted/` (no database restore) and
-  `results_drift2/` (row-count restore only, still bloating). Neither is used for any reported number.
-
-Reproducing
-    ./plan_campaign.py && ./run_campaign.sh
-    python3 analysis/analyze.py && python3 analysis/detection.py && python3 analysis/extended.py
-    python3 analysis/validate_runs.py
-    python3 paper/render.py paper/paper_full.md.tmpl paper/paper_rendered.md
-
-The manuscript is rendered from the measurements: every number in `paper/paper_full.md.tmpl` is a
-placeholder resolved by `paper/render.py` from the analysis output, so the text cannot disagree with
-the data. Re-running the analysis and re-rendering regenerates the paper.
-
----
+* `services/lib/` does not contain `tomcat10-embed-core-10.1.55.jar`, which `services/build.sh` lists and
+  `CatalogService.java` needs. Add that jar before you build.
+* `openloop_rerun/independent_check_analyze_rerun.py` reads a local folder of the author and imports a helper from `paper/`,
+  which was removed in v1.0.2. It is kept as a record and does not run from this repository.
 
 ## Data availability
 
-This repository holds the code, configuration, analysis scripts and figures. The complete raw measurements
-(per-run logs and result files) are too large for GitHub and are archived separately on Zenodo with a DOI:
-**DOI: to be added on deposit**. Download the archive and extract its `results/` directories into this folder to
-re-run the analysis scripts exactly as used for the paper.
+This repository and its Zenodo record contain code, configuration, scripts and notes. They do **not** contain the raw
+request logs or telemetry of the closed-loop or open-loop campaigns, so results cannot be recomputed from them alone.
+
+Zenodo archives:
+
+* all versions: https://doi.org/10.5281/zenodo.24614372
+* v1.0.1, historical snapshot that still contains the withdrawn material: https://doi.org/10.5281/zenodo.24614373
+
+These DOIs identify the software. They do not identify the current manuscript or its data.
 
 ## How to cite
 
-The paper is under review. Until it is published, please cite this repository using `CITATION.cff`
-(GitHub's "Cite this repository" button).
+To cite the software, use `CITATION.cff` (GitHub's "Cite this repository" button) and name the version you used.
 
 ## License
 
-Code: MIT (see `LICENSE`). Data on Zenodo: CC BY 4.0.
+The code written for this project is under the MIT License (see `LICENSE`). The jars in `services/lib/` are third-party
+software under their own licences.

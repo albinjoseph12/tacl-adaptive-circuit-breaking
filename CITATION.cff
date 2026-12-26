@@ -1,18 +1,31 @@
 cff-version: 1.2.0
-message: "If you use this software or data, please cite the paper below."
-title: "Adaptive Circuit Breaking and Load Shedding in Reactive Microservices Using JVM Runtime Telemetry — replication package"
+message: "If you use this software, please cite it with the details below."
+title: "TACL: Telemetry-Driven Adaptive Circuit Breaking and Load Shedding Testbed"
 type: software
+version: 1.0.2
 authors:
   - family-names: Joseph
     given-names: Albin
+    affiliation: "Independent Researcher, Fremont, California, USA"
     orcid: "https://orcid.org/0009-0008-5086-6730"
+  - family-names: Joseph
+    given-names: Ashbin
+    affiliation: "Independent Researcher, Aluva, Kerala, India"
+    orcid: "https://orcid.org/0009-0008-4091-4794"
+abstract: >-
+  Research prototype and benchmark testbed for telemetry-driven admission control in a Java and PostgreSQL service.
+  Version 1.0.2 withdraws the 45-run extension and the detection-timing analysis that were part of v1.0.1. The related
+  manuscript is unpublished and is not identified by this record.
 license: MIT
-keywords: [circuit breaker, load shedding, microservices, JVM telemetry]
-preferred-citation:
-  type: article
-  title: "Adaptive Circuit Breaking and Load Shedding in Reactive Microservices Using JVM Runtime Telemetry"
-  authors:
-    - family-names: Joseph
-      given-names: Albin
-      orcid: "https://orcid.org/0009-0008-5086-6730"
-  status: submitted
+repository-code: "https://github.com/albinjoseph12/tacl-adaptive-circuit-breaking"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24614372
+    description: "Zenodo DOI for all versions of this software"
+keywords:
+  - admission control
+  - circuit breaker
+  - load shedding
+  - microservices
+  - JVM telemetry
+  - overload control

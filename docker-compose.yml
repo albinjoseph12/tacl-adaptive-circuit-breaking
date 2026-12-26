@@ -1,5 +1,4 @@
-# Reproducible testbed for "Adaptive Circuit Breaking and Load Shedding in Reactive Microservices
-# Using JVM Runtime Telemetry".
+# Docker setup for the TACL testbed (see README.md).
 #
 #   docker compose up -d postgres            # start the database
 #   docker compose run --rm seed              # 2,000,000-row synthetic orders table

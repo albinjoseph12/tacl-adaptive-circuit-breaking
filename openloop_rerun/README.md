@@ -1,3 +1,7 @@
+> **Notice added in v1.0.2.** These are working notes from November 2026. Words such as "the paper" and "published" refer to
+> an earlier draft that was not published. The current unpublished manuscript does not use this campaign. The raw logs are
+> not included in this repository, so the figures here cannot be recomputed from it.
+
 # TACL open-loop campaign: 5-repetition re-run on GCP (started 2026-11-20 02:56 UTC)
 
 **Paid with free-trial credit only.** Project `tacl-rerun` is on the free trial: $300 of credit, and no automatic

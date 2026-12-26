@@ -1,3 +1,7 @@
+> **Notice added in v1.0.2.** These are working notes from November 2026. Words such as "the paper" and "published" refer to
+> an earlier draft that was not published. The current unpublished manuscript does not use this campaign. The raw logs are
+> not included in this repository, so the figures here cannot be recomputed from it.
+
 # TACL open-loop re-run: results (campaign finished 2026-11-20 13:10 UTC)
 
 ## Campaign

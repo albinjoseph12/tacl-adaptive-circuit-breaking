@@ -60,5 +60,5 @@ arrow(127, 18, 127, 22, color=MUTED, ls=":", lw=1)
 arrow(51, 18, 51, 22, color=MUTED, ls=":", lw=1)
 ax.text(100, 12, "pg_stat_activity, pg_locks,\n/telemetry every 100 ms", fontsize=6.8, color=MUTED, va="center")
 
-fig.savefig(f"{ROOT}/paper/fig_architecture.png", bbox_inches="tight", facecolor="white")
+fig.savefig(f"{ROOT}/analysis/fig_architecture.png", bbox_inches="tight", facecolor="white")
 print("ok")
