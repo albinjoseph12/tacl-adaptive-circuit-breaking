@@ -22,6 +22,9 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.24614372
     description: "Zenodo DOI for all versions of this software"
+  - type: doi
+    value: 10.5281/zenodo.25645180
+    description: "Zenodo DOI for version 1.0.2"
 keywords:
   - admission control
   - circuit breaker

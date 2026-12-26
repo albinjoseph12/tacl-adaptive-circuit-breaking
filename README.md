@@ -102,6 +102,7 @@ request logs or telemetry of the closed-loop or open-loop campaigns, so results 
 Zenodo archives:
 
 * all versions: https://doi.org/10.5281/zenodo.24614372
+* v1.0.2, current release (this version): https://doi.org/10.5281/zenodo.25645180
 * v1.0.1, historical snapshot that still contains the withdrawn material: https://doi.org/10.5281/zenodo.24614373
 
 These DOIs identify the software. They do not identify the current manuscript or its data.
